@@ -45,12 +45,9 @@ jobs:
               run: |
                   mkdir -p pool
                   if [ -z "$GH_TOKEN" ]; then echo "::error::Falta el secreto FLASHER_TOKEN"; exit 1; fi
-                  # repo:patron del .deb
+                  # repo:patron del .deb (por ahora solo el rotor; se pueden anadir mas lineas en el futuro)
                   for item in \
-                      "EA7JRS/APRS-LoRa-Plus-Rotor:aprs-lora-plus-rotor_*_all.deb" \
-                      "EA7JRS/sat-aprs:sat-aprs_*_amd64.deb" \
-                      "EA7JRS/Navtex:navtex_*_amd64.deb" \
-                      "EA7JRS/Wefax:wefax_*_amd64.deb"; do
+                      "EA7JRS/APRS-LoRa-Plus-Rotor:aprs-lora-plus-rotor_*_all.deb"; do
                       repo=${item%%:*}; pat=${item#*:}
                       if gh release download --repo "$repo" --pattern "$pat" --dir pool --clobber 2>/dev/null; then
                           echo "OK  $repo -> $(ls pool | tail -1)"

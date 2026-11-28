@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Repositorio APT del ecosistema APRS LoRa+.
 
-Toma los .deb que publican los proyectos (rotor, sat-aprs, Navtex, Wefax) en sus releases
-y genera un repositorio APT plano (dists/stable/main + pool/main) con su pagina de ayuda.
-Sin dependencias: solo Python y dpkg-deb (para leer el control de cada .deb). La firma GPG
-la hace el workflow despues (InRelease / Release.gpg), fuera de aqui.
+Toma el .deb que publica el rotor (APRS LoRa+ Rotor) en su release y genera un repositorio
+APT plano (dists/stable/main + pool/main) con su pagina de ayuda. Pensado para crecer: si en
+el futuro se anaden mas paquetes, aparecen solos en la tabla. Sin dependencias: solo Python y
+dpkg-deb (para leer el control de cada .deb). La firma GPG la hace el workflow despues
+(InRelease / Release.gpg), fuera de aqui.
 
 Uso: make_apt_repo.py --pool <dir-con-.deb> --out <dir-salida> --baseurl <URL del repo>
 """
@@ -120,8 +121,7 @@ def _write_landing(out: str, baseurl: str, pkgs: list) -> None:
  td,th{{border:1px solid #cbd5e1;padding:.35rem .5rem;text-align:left;font-size:.9rem}} a{{color:#0779ab}}
 </style></head><body>
 <h1>APRS LoRa+ · Repositorio APT</h1>
-<p>Instala y actualiza con <code>apt</code> los equipos del ecosistema que corren sobre Debian / Raspberry Pi OS
-(el <b>rotor</b> en la Raspberry Pi, y <b>sat-aprs</b>, <b>Navtex</b> y <b>Wefax</b> en el PC / NUC).</p>
+<p>Instala y actualiza con <code>apt</code> el <b>rotor</b> APRS LoRa+ en la Raspberry Pi (Debian / Raspberry Pi OS).</p>
 
 <h2>1. Añade la clave y el repositorio (una sola vez)</h2>
 <pre>sudo mkdir -p /usr/share/keyrings
