@@ -1,0 +1,96 @@
+# Copyright (C) 2026 Manuel - EA7JRS
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Repositorio APT del ecosistema APRS LoRa+ (GitHub Pages de EA7JRS/apt -> https://ea7jrs.github.io/apt).
+# Recoge el ultimo .deb de la release de cada proyecto, arma el repo APT, lo firma con GPG y lo publica.
+#
+# Secretos necesarios (Settings > Secrets and variables > Actions):
+#   FLASHER_TOKEN        token de acceso de grano fino con permiso de lectura de "Contents" en los repos de los proyectos
+#                        (varios son privados). El mismo que ya usa el instalador web del tracker.
+#   APT_GPG_PRIVATE_KEY  clave GPG privada (ASCII armor) con la que se firma el repositorio. Su publica se publica como
+#                        ea7jrs-apt.gpg para que los clientes la pongan en /usr/share/keyrings.
+#   APT_GPG_PASSPHRASE   (opcional) contrasena de esa clave, si la tiene.
+name: APT repo
+
+on:
+    workflow_dispatch:
+    schedule:
+        - cron: "17 5 * * *"        # a diario: recoge las releases nuevas de los proyectos
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deploy.outputs.page_url }}
+        concurrency:
+            group: pages
+            cancel-in-progress: false
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-python@v5
+              with:
+                  python-version: "3.13"
+
+            - name: Recoger el ultimo .deb de cada proyecto
+              env:
+                  GH_TOKEN: ${{ secrets.FLASHER_TOKEN }}
+              run: |
+                  mkdir -p pool
+                  if [ -z "$GH_TOKEN" ]; then echo "::error::Falta el secreto FLASHER_TOKEN"; exit 1; fi
+                  # repo:patron del .deb
+                  for item in \
+                      "EA7JRS/APRS-LoRa-Plus-Rotor:aprs-lora-plus-rotor_*_all.deb" \
+                      "EA7JRS/sat-aprs:sat-aprs_*_amd64.deb" \
+                      "EA7JRS/Navtex:navtex_*_amd64.deb" \
+                      "EA7JRS/Wefax:wefax_*_amd64.deb"; do
+                      repo=${item%%:*}; pat=${item#*:}
+                      if gh release download --repo "$repo" --pattern "$pat" --dir pool --clobber 2>/dev/null; then
+                          echo "OK  $repo -> $(ls pool | tail -1)"
+                      else
+                          echo "::notice::$repo aun no publica $pat (se omite)"
+                      fi
+                  done
+                  echo "Paquetes recogidos:"; ls -1 pool || true
+                  ls pool/*.deb >/dev/null 2>&1 || { echo "::error::Ningun .deb disponible todavia"; exit 1; }
+
+            - name: Importar la clave de firma
+              id: gpg
+              env:
+                  KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+              run: |
+                  if [ -z "$KEY" ]; then echo "::error::Falta el secreto APT_GPG_PRIVATE_KEY"; exit 1; fi
+                  echo "$KEY" | gpg --batch --import
+                  FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/{print $10; exit}')
+                  echo "fpr=$FPR" >> "$GITHUB_OUTPUT"
+                  echo "Clave $FPR"
+
+            - name: Construir el repositorio APT
+              run: python3 make_apt_repo.py --pool pool --out site --baseurl https://ea7jrs.github.io/apt
+
+            - name: Firmar (InRelease + Release.gpg) y publicar la clave publica
+              env:
+                  FPR: ${{ steps.gpg.outputs.fpr }}
+                  PASS: ${{ secrets.APT_GPG_PASSPHRASE }}
+              run: |
+                  R=site/dists/stable/Release
+                  GPG="gpg --batch --yes --pinentry-mode loopback --default-key $FPR"
+                  [ -n "$PASS" ] && GPG="$GPG --passphrase $PASS"
+                  $GPG -abs -o "$R.gpg" "$R"
+                  $GPG --clearsign -o "site/dists/stable/InRelease" "$R"
+                  gpg --export "$FPR" > site/ea7jrs-apt.gpg
+                  touch site/.nojekyll
+
+            - uses: actions/configure-pages@v6
+            - uses: actions/upload-pages-artifact@v5
+              with:
+                  path: site
+            - id: deploy
+              uses: actions/deploy-pages@v5
